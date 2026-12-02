@@ -70,6 +70,43 @@ const ext = createDefu((obj, key, value) => {
 ext({ cost: 15 }, { cost: 10 }); // { cost: 25 }
 ```
 
+## Strategy Table
+
+`createDefu` also accepts an options object with a `strategyTable`, describing how individual keys are merged by their dotted path. This avoids writing `if` chains inside a custom merger.
+
+Three strategies are supported:
+
+- `replace`: override the default value instead of deep merging objects or concatenating arrays.
+- `concat`: concatenate arrays (the built-in default behavior).
+- `unique`: concatenate arrays and drop duplicate entries.
+
+A `*` segment matches exactly one path level. Exact paths always take priority over wildcard entries, and keys without a matching entry keep the built-in behavior.
+
+**Example:** Replace a route table wholesale while deduplicating a tag array.
+
+```js
+import { createDefu } from "defu";
+
+const customDefu = createDefu({
+  strategyTable: {
+    routes: "replace",
+    tags: "unique",
+    "modules.*.rules": "replace",
+  },
+});
+
+customDefu(
+  { routes: [{ path: "/dashboard" }], tags: ["a", "b"] },
+  { routes: [{ path: "/home" }], tags: ["b", "c"] },
+);
+// => {
+//   routes: [{ path: "/dashboard" }],
+//   tags: ["a", "b", "c"],
+// }
+```
+
+Passing a merger function directly to `createDefu` stays supported. When both are provided through the options object, the custom merger runs first: returning `true` skips the strategy table.
+
 ## Function Merger
 
 Using `defuFn`, if user provided a function, it will be called with default value instead of merging.

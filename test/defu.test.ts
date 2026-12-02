@@ -255,6 +255,90 @@ describe("defu", () => {
     });
   });
 
+  it("strategyTable: replace overrides instead of concatenating", () => {
+    const customDefu = createDefu({
+      strategyTable: {
+        routes: "replace",
+      },
+    });
+
+    const builtin = {
+      routes: [
+        { path: "/home", component: "Home" },
+        { path: "/about", component: "About" },
+      ],
+      tags: ["builtin"],
+    };
+    const remote = {
+      routes: [{ path: "/dashboard", component: "Dashboard" }],
+      tags: ["remote"],
+    };
+
+    expect(customDefu(remote, builtin)).toEqual({
+      routes: [{ path: "/dashboard", component: "Dashboard" }],
+      tags: ["remote", "builtin"],
+    });
+  });
+
+  it("strategyTable: unique merges arrays without duplicates", () => {
+    const customDefu = createDefu({
+      strategyTable: {
+        labels: "unique",
+      },
+    });
+
+    expect(customDefu({ labels: ["a", "b"] }, { labels: ["b", "c"], untouched: ["x"] })).toEqual({
+      labels: ["a", "b", "c"],
+      untouched: ["x"],
+    });
+
+    // Keys without a strategy entry keep the built-in concat behavior.
+    const plainDefu = createDefu({ strategyTable: { labels: "unique" } });
+    expect(plainDefu({ other: [1, 2] }, { other: [2, 3] })).toEqual({
+      other: [1, 2, 2, 3],
+    });
+  });
+
+  it("strategyTable: wildcard matches a single path level", () => {
+    const customDefu = createDefu({
+      strategyTable: {
+        "modules.*.rules": "replace",
+      },
+    });
+
+    expect(
+      customDefu(
+        {
+          modules: {
+            admin: { rules: ["remote-admin"], keep: "remote" },
+            guest: { rules: ["remote-guest"] },
+          },
+        },
+        {
+          modules: {
+            admin: { rules: ["builtin-admin"], keep: "builtin" },
+            guest: { rules: ["builtin-guest"] },
+          },
+        },
+      ),
+    ).toEqual({
+      modules: {
+        admin: { rules: ["remote-admin"], keep: "remote" },
+        guest: { rules: ["remote-guest"] },
+      },
+    });
+
+    // Only one level is wildcarded: deeper paths are not matched.
+    expect(
+      customDefu(
+        { modules: { nested: { deep: { rules: ["a", "b"] } } } },
+        { modules: { nested: { deep: { rules: ["b", "c"] } } } },
+      ),
+    ).toEqual({
+      modules: { nested: { deep: { rules: ["a", "b", "b", "c"] } } },
+    });
+  });
+
   it("works with asterisk-import", () => {
     expect(
       defu(asteriskImport, {

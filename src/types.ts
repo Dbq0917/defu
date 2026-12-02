@@ -8,6 +8,39 @@ export type Merger = <T extends Input, K extends keyof T>(
   namespace: string,
 ) => any;
 
+/**
+ * Per-key merge strategy selected through a dotted path strategy table.
+ *
+ * - `replace`: override the default value instead of deep merging/concatenating.
+ * - `concat`: concatenate arrays (the built-in default behavior).
+ * - `unique`: concatenate arrays and drop duplicate entries.
+ */
+export type MergeStrategy = "replace" | "concat" | "unique";
+
+/**
+ * Strategy table keyed by dotted path.
+ *
+ * A single `*` segment matches exactly one path level, e.g.
+ * `routes.*.rules` matches `routes.admin.rules` but not
+ * `routes.admin.deep.rules`.
+ */
+export type MergeStrategyTable = Record<string, MergeStrategy>;
+
+/**
+ * Options accepted by `createDefu`.
+ */
+export interface DefuOptions {
+  /**
+   * Custom merger. When provided, it runs before the strategy table and keeps
+   * full priority: returning `true` skips every other merge step.
+   */
+  merger?: Merger;
+  /**
+   * Dotted-path strategy table describing how individual keys are merged.
+   */
+  strategyTable?: MergeStrategyTable;
+}
+
 type nullish = null | undefined | void;
 
 export type MergeObjects<
@@ -53,7 +86,7 @@ export interface DefuInstance {
   ): Defu<Source, Defaults>;
   fn: DefuFn;
   arrayFn: DefuFn;
-  extend(merger?: Merger): DefuFn;
+  extend(customizer?: Merger | DefuOptions): DefuFn;
 }
 
 export type MergeArrays<Destination, Source> =

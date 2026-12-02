@@ -1,10 +1,22 @@
-import { isPlainObject } from "./_utils";
-import type { Merger, DefuFn as DefuFunction, DefuInstance } from "./types";
+import { isPlainObject, resolveStrategy } from "./_utils";
+import type {
+  Merger,
+  DefuFn as DefuFunction,
+  DefuInstance,
+  DefuOptions,
+  MergeStrategyTable,
+} from "./types";
 
 // Base function to apply defaults
-function _defu<T>(baseObject: T, defaults: any, namespace = ".", merger?: Merger): T {
+function _defu<T>(
+  baseObject: T,
+  defaults: any,
+  namespace = ".",
+  merger?: Merger,
+  strategyTable?: MergeStrategyTable,
+): T {
   if (!isPlainObject(defaults)) {
-    return _defu(baseObject, {}, namespace, merger);
+    return _defu(baseObject, {}, namespace, merger, strategyTable);
   }
 
   const object = { ...defaults };
@@ -20,19 +32,28 @@ function _defu<T>(baseObject: T, defaults: any, namespace = ".", merger?: Merger
       continue;
     }
 
+    // Legacy custom merger keeps priority: a truthy return skips every
+    // other merge step, including the strategy table.
     if (merger && merger(object, key, value, namespace)) {
       continue;
     }
 
+    const path = (namespace ? `${namespace}.` : "") + key.toString();
+    const strategy = resolveStrategy(strategyTable, path);
+
+    if (strategy === "replace") {
+      // Whole-value replacement: no array concat and no deep merge.
+      object[key] = value;
+      continue;
+    }
+
     if (Array.isArray(value) && Array.isArray(object[key])) {
-      object[key] = [...value, ...object[key]];
+      object[key] =
+        strategy === "unique"
+          ? [...new Set([...value, ...object[key]])]
+          : [...value, ...object[key]];
     } else if (isPlainObject(value) && isPlainObject(object[key])) {
-      object[key] = _defu(
-        value,
-        object[key],
-        (namespace ? `${namespace}.` : "") + key.toString(),
-        merger,
-      );
+      object[key] = _defu(value, object[key], path, merger, strategyTable);
     } else {
       object[key] = value;
     }
@@ -42,10 +63,13 @@ function _defu<T>(baseObject: T, defaults: any, namespace = ".", merger?: Merger
 }
 
 // Create defu wrapper with optional merger and multi arg support
-export function createDefu(merger?: Merger): DefuFunction {
+export function createDefu(customizer?: Merger | DefuOptions): DefuFunction {
+  const options: DefuOptions =
+    typeof customizer === "function" ? { merger: customizer } : (customizer ?? {});
+
   return (...arguments_) =>
     // eslint-disable-next-line unicorn/no-array-reduce
-    arguments_.reduce((p, c) => _defu(p, c, "", merger), {} as any);
+    arguments_.reduce((p, c) => _defu(p, c, "", options.merger, options.strategyTable), {} as any);
 }
 
 // Standard version
@@ -68,4 +92,11 @@ export const defuArrayFn = createDefu((object, key, currentValue) => {
   }
 });
 
-export type { Defu, DefuFn, DefuInstance } from "./types";
+export type {
+  Defu,
+  DefuFn,
+  DefuInstance,
+  DefuOptions,
+  MergeStrategy,
+  MergeStrategyTable,
+} from "./types";
